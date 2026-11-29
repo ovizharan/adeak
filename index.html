@@ -1,0 +1,655 @@
+<!doctype html>
+<html lang="tr" class="h-full">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="ADEAK – antrenman takibi, program ve AI koç.">
+<meta name="theme-color" content="#0f172a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%2322d3ee'/%3E%3Ctext x='50' y='68' font-size='56' text-anchor='middle' fill='%230f172a' font-family='Arial' font-weight='700'%3EA%3C/text%3E%3C/svg%3E">
+<title>ADEAK – Akıllı Dijital Egzersiz ve Antrenman Koçu</title>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<script>
+tailwind.config = { theme: { extend: { fontFamily: { outfit: ['Outfit','sans-serif'], mono: ['JetBrains Mono','monospace'] } } } }
+</script>
+<style>
+html, body { height: 100%; margin: 0; }
+* { box-sizing: border-box; }
+.nav-btn { transition: all .2s ease; }
+.nav-btn.active { background: #22d3ee; color: #0f172a; }
+.nav-btn:not(.active):hover { background: rgba(34,211,238,.1); }
+.card { background: rgba(30,41,59,.7); border: 1px solid rgba(51,65,85,.5); backdrop-filter: blur(8px); }
+.fade-in { animation: fadeIn .3s ease; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: translateY(0) } }
+@media (prefers-reduced-motion: reduce) { .fade-in { animation: none; } }
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: #0f172a; }
+::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+.tag { background: rgba(34,211,238,.15); color: #22d3ee; border: 1px solid rgba(34,211,238,.3); }
+.btn-primary { background: #22d3ee; color: #0f172a; transition: all .2s; }
+.btn-primary:hover { background: #06b6d4; transform: translateY(-1px); box-shadow: 0 8px 16px rgba(34,211,238,.2); }
+.btn-secondary { background: rgba(34,211,238,.1); color: #22d3ee; border: 1px solid rgba(34,211,238,.3); transition: all .2s; }
+.btn-secondary:hover { background: rgba(34,211,238,.2); }
+.btn-danger { background: rgba(239,68,68,.12); color: #fca5a5; border: 1px solid rgba(239,68,68,.3); transition: all .2s; }
+.btn-danger:hover, .btn-danger.armed { background: rgba(239,68,68,.3); }
+.modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.8); display: flex; align-items: center; justify-content: center; z-index: 50; }
+.input-field { background: rgba(15,23,42,.5); border: 1px solid rgba(51,65,85,.5); color: #e2e8f0; padding: .75rem; border-radius: .5rem; }
+.input-field:focus { outline: none; border-color: #22d3ee; box-shadow: 0 0 0 3px rgba(34,211,238,.1); }
+button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid #22d3ee; outline-offset: 2px; }
+.sidebar-label { opacity: 0; width: 0; overflow: hidden; transition: opacity .2s ease, width .2s ease; white-space: nowrap; }
+#sidebar.expanded .sidebar-label { opacity: 1; width: auto; margin-left: .75rem; }
+#sidebar.expanded .nav-btn { width: 100%; justify-content: flex-start; padding-left: 1rem; }
+#sidebar.expanded .tooltip { display: none; }
+</style>
+</head>
+<body class="h-full bg-slate-900 text-slate-200 font-outfit overflow-hidden">
+<div class="h-full w-full flex flex-col">
+  <header class="flex-shrink-0 border-b border-slate-700/50 px-4 md:px-6 py-4 flex items-center justify-between bg-slate-900/95">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-lg bg-cyan-400 flex items-center justify-center"><i data-lucide="dumbbell" class="w-5 h-5 text-slate-900"></i></div>
+      <div>
+        <h1 id="app-title" class="text-xl font-bold text-white">ADEAK</h1>
+        <p class="text-xs text-slate-400 hidden sm:block">Akıllı Dijital Egzersiz ve Antrenman Koçu</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-3">
+      <button id="backup-btn" class="btn-secondary px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-2"><i data-lucide="download" class="w-4 h-4"></i><span>Yedekle / Aktar</span></button>
+      <span id="sync-status" class="text-xs text-slate-400 hidden md:flex items-center gap-1"><i data-lucide="hard-drive" class="w-3 h-3 text-cyan-400"></i> LocalStorage</span>
+    </div>
+  </header>
+  <div class="flex flex-1 overflow-hidden">
+    <nav class="flex-shrink-0 bg-slate-900/50 border-r border-slate-700/50 overflow-visible relative z-30 transition-all duration-300" id="sidebar" style="width:80px;">
+      <div class="flex flex-col h-full p-2 space-y-1 items-center" id="sidebar-inner"></div>
+    </nav>
+    <main class="flex-1 overflow-y-auto p-4 md:p-8" id="content"></main>
+  </div>
+</div>
+<div id="modal-container"></div>
+
+<script>
+let allWorkouts = [];
+let currentView = 'dashboard';
+let sidebarExpanded = false;
+let activeDayKey = null;      // null = bugünün programı
+let modalRefresh = null;
+
+const STORAGE_KEY = 'forgeai_workouts_v2';
+const dayMap = { 0: null, 1: 'monday', 2: 'tuesday', 3: 'wednesday', 4: 'thursday', 5: 'friday', 6: 'saturday' };
+const dayLabels = { monday: 'Pzt', tuesday: 'Sal', wednesday: 'Çar', thursday: 'Per', friday: 'Cum', saturday: 'Cmt' };
+
+const workoutProgram = {
+  monday:    { name: 'Push + Core', mainExercises: ['Barbell Bench Press','Incline Dumbbell Press','Dumbbell Fly','Standing Barbell Overhead Press','Dumbbell Lateral Raise','Close-Grip Bench Press'], coreExercises: ['Dumbbell Woodchop','Weighted Plank'] },
+  tuesday:   { name: 'Pull + Core', mainExercises: ['Barbell Bent-Over Row','One-Arm Dumbbell Row','Chest-Supported Dumbbell Row','Dumbbell Rear Delt Fly','Barbell Curl','Incline Dumbbell Curl'], coreExercises: ['Dead Bug','Dumbbell Side Bend'] },
+  wednesday: { name: 'Full Core', mainExercises: [], coreExercises: ['Weighted Plank','Dead Bug','Dumbbell Woodchop','Dumbbell Side Bend','Bench Reverse Crunch','Weighted Sit-Up'] },
+  thursday:  { name: 'Legs + Core', mainExercises: ['Barbell Back Squat','Romanian Deadlift','Bulgarian Split Squat','Barbell Hip Thrust','Dumbbell Walking Lunge','Standing Dumbbell Calf Raise'], coreExercises: ['Suitcase Carry','Bench Reverse Crunch'] },
+  friday:    { name: 'Upper Body + Core', mainExercises: ['Incline Barbell Bench Press','Barbell Bent-Over Row','Dumbbell Shoulder Press','Dumbbell Pullover','Dumbbell Hammer Curl','Dumbbell Skull Crusher'], coreExercises: ['Turkish Get-Up with Dumbbell','Weighted Sit-Up'] },
+  saturday:  { name: 'Full Core', mainExercises: [], coreExercises: ['Suitcase Carry','Turkish Get-Up with Dumbbell','Weighted Plank','Dumbbell Woodchop','Bench Reverse Crunch','Dead Bug'] }
+};
+const REST_DAY = { name: 'Rest Day', mainExercises: [], coreExercises: [] };
+
+// Süre/mesafe bazlı hareketler: "tekrar" alanı saniye olarak girilir, volume hesaplanmaz.
+const TIMED = new Set(['Weighted Plank', 'Suitcase Carry']);
+
+const exerciseDb = {
+  'Barbell Bench Press': { muscle: 'Chest', equipment: 'Barbell + Bench', intensity: 'High', cues: ['Omuzları geriye ve aşağı sabitle','Ayakları zemine güçlü bas','Barı kontrollü indir ve patlayıcı kaldır'] },
+  'Incline Dumbbell Press': { muscle: 'Chest', equipment: 'Dumbbells + Bench', intensity: 'High', cues: ['Bench açısını 25-35° civarında tut','Dumbbellları kontrollü indir','Üst göğüs kasılmasına odaklan'] },
+  'Dumbbell Fly': { muscle: 'Chest', equipment: 'Dumbbells + Bench', intensity: 'Medium', cues: ['Dirsekleri hafif kırık tut','Aşırı derine inme','Göğüste esneme ve sıkışmayı hisset'] },
+  'Standing Barbell Overhead Press': { muscle: 'Shoulders', equipment: 'Barbell', intensity: 'High', cues: ['Core sıkı','Barı dik hatta taşı','Bel çukurunu abartma'] },
+  'Dumbbell Lateral Raise': { muscle: 'Shoulders', equipment: 'Dumbbells', intensity: 'Medium', cues: ['Momentum kullanma','Dirsekleri hafif kırık tut','Omuz hizasını çok geçme'] },
+  'Close-Grip Bench Press': { muscle: 'Triceps', equipment: 'Barbell + Bench', intensity: 'High', cues: ['Tutuşu omuz genişliğine yakın tut','Dirsekleri çok açma','Triceps itişine odaklan'] },
+  'Barbell Bent-Over Row': { muscle: 'Back', equipment: 'Barbell', intensity: 'High', cues: ['Bel nötr','Barı gövdeye çek','Kürek kemiklerini geriye al'] },
+  'One-Arm Dumbbell Row': { muscle: 'Back', equipment: 'Dumbbell + Bench', intensity: 'High', cues: ['Kalçayı sabit tut','Dirseği geriye sür','Altta tam esneme al'] },
+  'Chest-Supported Dumbbell Row': { muscle: 'Back', equipment: 'Dumbbells + Bench', intensity: 'Medium', cues: ["Göğsü bench'e yasla",'Belden yardım alma','Sırt kaslarını sık'] },
+  'Dumbbell Rear Delt Fly': { muscle: 'Rear Delts', equipment: 'Dumbbells', intensity: 'Medium', cues: ['Hafif ağırlık seç','Kolları yana aç','Boynu sıkıştırma'] },
+  'Barbell Curl': { muscle: 'Biceps', equipment: 'Barbell', intensity: 'Medium', cues: ['Dirsekleri sabit tut','Sallanma yapma','Tam hareket açıklığı kullan'] },
+  'Incline Dumbbell Curl': { muscle: 'Biceps', equipment: 'Dumbbells + Bench', intensity: 'Medium', cues: ["Bench'e yaslan",'Omuzları geride tut','Negatifi yavaş yap'] },
+  'Barbell Back Squat': { muscle: 'Legs', equipment: 'Barbell', intensity: 'High', cues: ['Core braced','Dizler ayak yönünde ilerlesin','Derinliği kontrollü ayarla'] },
+  'Romanian Deadlift': { muscle: 'Hamstrings', equipment: 'Barbell', intensity: 'High', cues: ['Kalçayı geriye gönder','Sırtı nötr tut','Hamstring esnemesini hisset'] },
+  'Bulgarian Split Squat': { muscle: 'Legs', equipment: 'Dumbbells + Bench', intensity: 'High', cues: ['Öndeki ayağı sağlam bas','Gövdeyi kontrollü tut','Her bacağı ayrı çalış'] },
+  'Barbell Hip Thrust': { muscle: 'Glutes', equipment: 'Barbell + Bench', intensity: 'High', cues: ['Üstte kalçayı sık','Kaburgayı aşağıda tut','Çeneyi hafif içeri al'] },
+  'Dumbbell Walking Lunge': { muscle: 'Legs', equipment: 'Dumbbells', intensity: 'Medium', cues: ['Uzun ve kontrollü adım at','Diz kontrolünü koru','Dengeyi aceleye getirme'] },
+  'Standing Dumbbell Calf Raise': { muscle: 'Calves', equipment: 'Dumbbells', intensity: 'Medium', cues: ['Üstte 1 sn bekle','Altta esneme al','Yüksek tekrar uygula'] },
+  'Incline Barbell Bench Press': { muscle: 'Chest', equipment: 'Barbell + Bench', intensity: 'High', cues: ['Üst göğüse odaklan','Omuzları stabilize et','Kontrollü tempo kullan'] },
+  'Dumbbell Shoulder Press': { muscle: 'Shoulders', equipment: 'Dumbbells + Bench', intensity: 'High', cues: ['Bilekleri nötr tut',"Core'u sık",'Tam kontrolle indir'] },
+  'Dumbbell Pullover': { muscle: 'Back/Chest', equipment: 'Dumbbell + Bench', intensity: 'Medium', cues: ['Kaburgayı açma','Lat esnemesini hisset','Kontrollü hareket et'] },
+  'Dumbbell Hammer Curl': { muscle: 'Biceps', equipment: 'Dumbbells', intensity: 'Medium', cues: ['Nötr tutuşu koru','Dirsekleri sabit tut','Sallanma yapma'] },
+  'Dumbbell Skull Crusher': { muscle: 'Triceps', equipment: 'Dumbbells + Bench', intensity: 'Medium', cues: ['Dirsekleri sabit tut','Kontrollü indir','Triceps kasılmasına odaklan'] },
+  'Dumbbell Woodchop': { muscle: 'Core', equipment: 'Dumbbell', intensity: 'Medium', cues: ['Rotasyonu kontrollü yap',"Belden değil core'dan dön",'İki yönü de çalış'] },
+  'Weighted Plank': { muscle: 'Core', equipment: 'Weight Plate/Dumbbell', intensity: 'Medium', cues: ['Kalçayı düşürme','Karın ve kalça sıkı','Nefesi kontrol et'] },
+  'Dead Bug': { muscle: 'Core', equipment: 'Bodyweight', intensity: 'Low', cues: ['Belini yere yaklaştır','Yavaş hareket et','Kontrolü kaybetme'] },
+  'Dumbbell Side Bend': { muscle: 'Core', equipment: 'Dumbbell', intensity: 'Medium', cues: ['Tek tarafa ağırlık al','Kısa ve kontrollü eğil','Oblique kasına odaklan'] },
+  'Bench Reverse Crunch': { muscle: 'Core', equipment: 'Bench', intensity: 'Medium', cues: ['Kalçayı hafif kaldır','Momentum kullanma','Alt karın kasılmasını hisset'] },
+  'Weighted Sit-Up': { muscle: 'Core', equipment: 'Dumbbell/Plate + Bench', intensity: 'Medium', cues: ['Ağırlığı göğüste tut','Boynu çekme','Kontrollü kalk ve in'] },
+  'Suitcase Carry': { muscle: 'Core', equipment: 'Dumbbell', intensity: 'Medium', cues: ['Tek elde ağır dumbbell taşı','Gövdeyi yana yatırma','Dik postürü koru'] },
+  'Turkish Get-Up with Dumbbell': { muscle: 'Full Body/Core', equipment: 'Dumbbell', intensity: 'High', cues: ['Hareketi yavaş bölümlere ayır','Gözün ağırlıkta olsun','Kontrol öncelikli çalış'] }
+};
+
+/* ---------- Yardımcılar ---------- */
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const safeNumber = (v, f = 0) => { const n = Number(v); return Number.isFinite(n) ? n : f; };
+const parseLocalDate = iso => new Date(iso + 'T00:00:00');
+function getLocalISODate(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function youtubeSearchUrl(name) { return `https://www.youtube.com/results?search_query=${encodeURIComponent(name + ' exercise form')}`; }
+function calcVolume(name, weight, reps) { return TIMED.has(name) ? 0 : weight * reps; }
+function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+function getActiveProgram() {
+  const key = activeDayKey || dayMap[new Date().getDay()];
+  return key ? workoutProgram[key] : REST_DAY;
+}
+function getCurrentWeekStart(date = new Date()) {
+  const d = new Date(date);
+  d.setDate(d.getDate() - (d.getDay() === 0 ? 6 : d.getDay() - 1));
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+const countUniqueTrainingDays = recs => new Set(recs.map(w => w.date)).size;
+const fmtSet = s => TIMED.has(s.exercise_name) ? `${s.reps} sn${s.weight_kg ? ' · +' + s.weight_kg + 'kg' : ''}` : `${s.weight_kg}kg × ${s.reps}`;
+const fmtVol = s => TIMED.has(s.exercise_name) ? '—' : `${Math.round(s.volume)} vol`;
+
+/* ---------- Depolama ---------- */
+function loadWorkouts() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    allWorkouts = Array.isArray(parsed) ? parsed : [];
+  } catch (e) { allWorkouts = []; }
+}
+function saveWorkouts() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(allWorkouts)); return true; }
+  catch (e) { showNotification('Kayıt yapılamadı: tarayıcı depolaması kapalı.', 'error'); return false; }
+}
+
+/* ---------- Set silme (iki adımlı onay) ---------- */
+function setRowHtml(s, label) {
+  return `<div class="bg-slate-700/40 rounded p-3 border border-slate-600 flex items-center justify-between gap-3">
+    <div class="min-w-0"><p class="text-white font-medium text-sm">${esc(label)}</p>
+      <p class="text-xs text-slate-400">${esc(fmtSet(s))} @ RPE ${esc(s.rpe)}${s.notes ? ' · ' + esc(s.notes) : ''}</p></div>
+    <div class="flex items-center gap-3 flex-shrink-0">
+      <span class="text-cyan-400 font-semibold text-sm whitespace-nowrap">${fmtVol(s)}</span>
+      <button class="del-set btn-danger px-2.5 py-1.5 rounded-lg text-xs flex items-center gap-1" data-id="${esc(s.id)}" aria-label="Seti sil"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+    </div></div>`;
+}
+function deleteSet(id) {
+  const before = allWorkouts.length;
+  allWorkouts = allWorkouts.filter(w => w.id !== id);
+  if (allWorkouts.length !== before) { saveWorkouts(); showNotification('Set silindi.'); }
+  if (modalRefresh) modalRefresh();
+  refreshCurrentView();
+}
+document.addEventListener('click', e => {
+  const del = e.target.closest('.del-set');
+  if (!del) return;
+  if (del.dataset.armed) { deleteSet(del.dataset.id); return; }
+  const original = del.innerHTML;
+  del.dataset.armed = '1';
+  del.classList.add('armed');
+  del.textContent = 'Emin misin?';
+  setTimeout(() => {
+    if (!del.isConnected) return;
+    delete del.dataset.armed; del.classList.remove('armed'); del.innerHTML = original; lucide.createIcons();
+  }, 2500);
+});
+
+/* ---------- Modal yönetimi ---------- */
+function openModal(html) {
+  closeModal(false);
+  const modal = document.createElement('div');
+  modal.className = 'modal-overlay';
+  modal.setAttribute('role', 'dialog');
+  modal.setAttribute('aria-modal', 'true');
+  modal.innerHTML = html;
+  modal.addEventListener('mousedown', e => { if (e.target === modal) closeModal(); });
+  document.getElementById('modal-container').appendChild(modal);
+  lucide.createIcons();
+  return modal;
+}
+function closeModal(refresh = true) {
+  const m = document.querySelector('.modal-overlay');
+  if (m) m.remove();
+  modalRefresh = null;
+  if (m && refresh) refreshCurrentView();
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+document.addEventListener('click', e => { if (e.target.closest('[data-close-modal]')) closeModal(); });
+
+function showNotification(message, type = 'success') {
+  const n = document.createElement('div');
+  const icon = type === 'error' ? 'alert-circle' : 'check-circle';
+  const color = type === 'error' ? 'text-red-400' : 'text-emerald-400';
+  n.className = 'fixed bottom-4 right-4 bg-slate-800 border border-slate-700 text-white px-6 py-3 rounded-lg flex items-center gap-2 z-[60]';
+  n.innerHTML = `<i data-lucide="${icon}" class="w-5 h-5 ${color}"></i> <span>${esc(message)}</span>`;
+  document.body.appendChild(n);
+  lucide.createIcons();
+  setTimeout(() => n.remove(), 2400);
+}
+
+/* ---------- Navigasyon ---------- */
+function refreshCurrentView() {
+  if (!document.getElementById('content')) return;
+  const views = { dashboard: renderDashboard, schedule: renderSchedule, workout: renderWorkoutStart, history: renderHistory, stats: renderStats, exercises: renderExerciseLibrary, ai: renderAICoach };
+  (views[currentView] || renderDashboard)();
+  lucide.createIcons();
+}
+function toggleSidebar() {
+  sidebarExpanded = !sidebarExpanded;
+  const sidebar = document.getElementById('sidebar');
+  sidebar.style.width = sidebarExpanded ? '240px' : '80px';
+  sidebar.classList.toggle('expanded', sidebarExpanded);
+  // lucide <i> etiketini <svg> ile değiştirdiği için ikonu yeniden oluştur
+  document.getElementById('toggle-sidebar').innerHTML = `<i data-lucide="${sidebarExpanded ? 'chevron-left' : 'chevron-right'}" class="w-5 h-5"></i>`;
+  lucide.createIcons();
+}
+function initSidebar() {
+  const sections = [
+    { id: 'dashboard', icon: 'home', label: 'Bugünün Antrenmanı' },
+    { id: 'schedule', icon: 'calendar', label: 'Haftalık Program' },
+    { id: 'workout', icon: 'activity', label: 'Aktif Antrenman' },
+    { id: 'history', icon: 'history', label: 'Antrenman Geçmişi' },
+    { id: 'stats', icon: 'bar-chart-2', label: 'Performans' },
+    { id: 'exercises', icon: 'database', label: 'Egzersiz Kütüphanesi' },
+    { id: 'ai', icon: 'brain', label: 'AI Koç' }
+  ];
+  const inner = document.getElementById('sidebar-inner');
+  inner.innerHTML = sections.map(s => `
+    <button class="nav-btn group w-14 h-14 rounded-lg flex items-center justify-center relative text-slate-400 hover:bg-slate-800/50 transition-all duration-200" data-view="${s.id}" title="${s.label}">
+      <i data-lucide="${s.icon}" class="w-5 h-5 flex-shrink-0"></i>
+      <span class="sidebar-label text-sm font-medium">${s.label}</span>
+      <div class="tooltip absolute left-full ml-2 bg-slate-800 text-white px-3 py-1.5 rounded-lg text-xs whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity duration-200 z-40">${s.label}</div>
+    </button>`).join('');
+  const t = document.createElement('div');
+  t.className = 'mt-auto w-full flex justify-center';
+  t.innerHTML = `<button id="toggle-sidebar" class="w-14 h-14 rounded-lg flex items-center justify-center bg-slate-800/50 hover:bg-slate-700/50 transition-all text-cyan-400" title="Menüyü aç/kapat"><i data-lucide="chevron-right" class="w-5 h-5"></i></button>`;
+  inner.appendChild(t);
+  inner.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => switchView(b.dataset.view)));
+  document.getElementById('toggle-sidebar').addEventListener('click', toggleSidebar);
+  lucide.createIcons();
+}
+function switchView(view) {
+  currentView = view;
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+  document.getElementById('content').className = 'flex-1 overflow-y-auto p-4 md:p-8 fade-in';
+  refreshCurrentView();
+}
+
+/* ---------- Görünümler ---------- */
+function renderDashboard() {
+  const today = new Date();
+  const program = getActiveProgram();
+  const todayIso = getLocalISODate(today);
+  const todayWorkouts = allWorkouts.filter(w => w.date === todayIso);
+  const weekStart = getCurrentWeekStart(today);
+  const weekRecords = allWorkouts.filter(w => { const d = parseLocalDate(w.date); return d >= weekStart && d <= today; });
+  const monthRecords = allWorkouts.filter(w => { const d = parseLocalDate(w.date); return d.getMonth() === today.getMonth() && d.getFullYear() === today.getFullYear(); });
+
+  document.getElementById('content').innerHTML = `
+    <div class="max-w-4xl fade-in">
+      <div class="card rounded-xl p-6 md:p-8 mb-6">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <p class="text-slate-400 text-sm">${today.toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
+            <h2 class="text-3xl font-bold text-white mt-1">${program.name}</h2>
+          </div>
+          <div class="w-16 h-16 rounded-full bg-cyan-400/10 flex items-center justify-center flex-shrink-0"><i data-lucide="dumbbell" class="w-8 h-8 text-cyan-400"></i></div>
+        </div>
+        ${program.mainExercises.length ? `<div class="mt-6 space-y-2"><p class="text-slate-400 text-sm font-semibold">Ana Egzersizler (${program.mainExercises.length})</p>
+          <div class="flex flex-wrap gap-2">${program.mainExercises.map(ex => `<span class="tag px-3 py-1 rounded-full text-sm">${ex}</span>`).join('')}</div></div>`
+          : '<p class="mt-6 text-slate-300">Bugün ana programda dinlenme günü. İstersen mobilite veya hafif yürüyüş ekleyebilirsin; ya da Aktif Antrenman ekranından başka bir günün programını seçebilirsin.</p>'}
+        ${program.coreExercises.length ? `<div class="mt-4 space-y-2"><p class="text-slate-400 text-sm font-semibold">Core Egzersizleri (${program.coreExercises.length})</p>
+          <div class="flex flex-wrap gap-2">${program.coreExercises.map(ex => `<span class="tag px-3 py-1 rounded-full text-sm bg-purple-500/15 border-purple-500/30 text-purple-300">${ex}</span>`).join('')}</div></div>` : ''}
+        ${todayWorkouts.length ? `<div class="mt-6 pt-6 border-t border-slate-700"><p class="text-slate-400 text-sm font-semibold mb-3">Bugün Kaydedilen Setler</p>
+          <div class="space-y-2">${todayWorkouts.map(w => `<div class="bg-slate-800/50 rounded p-3 flex items-center justify-between gap-3">
+            <div class="min-w-0"><p class="text-white font-medium">${esc(w.exercise_name)}</p><p class="text-xs text-slate-400">${esc(fmtSet(w))} · RPE ${esc(w.rpe)}</p></div>
+            <div class="flex items-center gap-3 flex-shrink-0"><span class="text-cyan-400 font-semibold">${fmtVol(w)}</span>
+            <button class="del-set btn-danger px-2.5 py-1.5 rounded-lg text-xs" data-id="${esc(w.id)}" aria-label="Seti sil"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div></div>`).join('')}</div></div>` : ''}
+        <button class="btn-primary w-full mt-6 py-3 rounded-lg font-semibold flex items-center justify-center gap-2" onclick="switchView('workout')"><i data-lucide="play" class="w-5 h-5"></i> Antrenmanı Başlat</button>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="card rounded-xl p-5"><p class="text-slate-400 text-sm mb-2">Bu Hafta Toplam Volume</p><p class="text-2xl font-bold text-cyan-400">${Math.round(weekRecords.reduce((s, w) => s + safeNumber(w.volume), 0))}</p></div>
+        <div class="card rounded-xl p-5"><p class="text-slate-400 text-sm mb-2">Bu Ay Antrenman Günü</p><p class="text-2xl font-bold text-emerald-400">${countUniqueTrainingDays(monthRecords)}</p></div>
+        <div class="card rounded-xl p-5"><p class="text-slate-400 text-sm mb-2">Aylık Toplam Volume</p><p class="text-2xl font-bold text-purple-400">${Math.round(monthRecords.reduce((s, w) => s + safeNumber(w.volume), 0))}</p></div>
+      </div>
+    </div>`;
+}
+
+function renderWorkoutStart() {
+  const program = getActiveProgram();
+  const todayKey = dayMap[new Date().getDay()];
+  const all = [...program.mainExercises, ...program.coreExercises];
+  const chips = Object.keys(dayLabels).map(k => {
+    const on = (activeDayKey || todayKey) === k;
+    return `<button data-day="${k}" class="day-chip px-3 py-1.5 rounded-full text-xs font-semibold ${on ? 'btn-primary' : 'btn-secondary'}">${dayLabels[k]}</button>`;
+  }).join('');
+  document.getElementById('content').innerHTML = `
+    <div class="max-w-2xl fade-in">
+      <h2 class="text-2xl font-bold text-white mb-2">${program.name}</h2>
+      <p class="text-slate-400 text-sm mb-4">Toplam ${all.length} egzersiz${!activeDayKey && !todayKey ? ' · Bugün dinlenme günü' : ''}</p>
+      <div class="flex flex-wrap items-center gap-2 mb-6"><span class="text-xs text-slate-400 mr-1">Program günü:</span>${chips}
+        ${activeDayKey ? '<button id="reset-day" class="text-xs text-cyan-400 underline ml-2">Bugüne dön</button>' : ''}</div>
+      ${all.length ? `<div class="space-y-3">${all.map(ex => {
+        const info = exerciseDb[ex]; const isCore = program.coreExercises.includes(ex);
+        return `<button data-exercise="${esc(ex)}" class="exercise-btn w-full card rounded-xl p-4 text-left hover:bg-slate-700/50 transition cursor-pointer">
+          <div class="flex items-center justify-between">
+            <div><p class="text-white font-semibold">${ex}</p><p class="text-xs text-slate-400">${info?.muscle || 'Unknown'} • ${info?.equipment || 'Unknown'}${isCore ? ' • CORE' : ''}</p></div>
+            <div class="flex items-center gap-2"><i data-lucide="play-circle" class="w-4 h-4 text-cyan-400"></i><i data-lucide="chevron-right" class="w-5 h-5 text-slate-500"></i></div>
+          </div></button>`;
+      }).join('')}</div>` : '<div class="card rounded-xl p-6 text-slate-300">Bugün dinlenme günü. Yukarıdan başka bir günün programını seçebilir veya Egzersiz Kütüphanesi\'nden serbest set kaydedebilirsin.</div>'}
+    </div>`;
+  document.querySelectorAll('.exercise-btn').forEach(b => b.addEventListener('click', () => showExerciseModal(b.dataset.exercise, program.name === 'Rest Day' ? 'Serbest' : program.name)));
+  document.querySelectorAll('.day-chip').forEach(b => b.addEventListener('click', () => { activeDayKey = b.dataset.day === todayKey ? null : b.dataset.day; renderWorkoutStart(); lucide.createIcons(); }));
+  const r = document.getElementById('reset-day');
+  if (r) r.addEventListener('click', () => { activeDayKey = null; renderWorkoutStart(); lucide.createIcons(); });
+}
+
+function showExerciseModal(exerciseName, dayType = 'Serbest') {
+  const exercise = exerciseDb[exerciseName];
+  if (!exercise) return showNotification('Egzersiz bulunamadı!', 'error');
+  const today = getLocalISODate();
+  const timed = TIMED.has(exerciseName);
+  const getSets = () => allWorkouts.filter(w => w.date === today && w.exercise_name === exerciseName);
+
+  const modal = openModal(`
+    <div class="bg-slate-800 rounded-2xl max-w-lg w-full mx-4 overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="relative bg-gradient-to-br from-cyan-500/20 to-purple-500/20 p-6 border-b border-slate-700">
+        <button data-close-modal class="absolute top-3 right-3 bg-slate-900/80 hover:bg-slate-900 text-white p-2 rounded-lg" aria-label="Kapat"><i data-lucide="x" class="w-5 h-5"></i></button>
+        <div class="flex items-start justify-between gap-4">
+          <div class="flex items-start gap-4 flex-1">
+            <div class="w-12 h-12 rounded-lg bg-cyan-400/20 flex items-center justify-center flex-shrink-0"><i data-lucide="play-circle" class="w-6 h-6 text-cyan-400"></i></div>
+            <div><h3 class="text-xl font-bold text-white pr-8">${exerciseName}</h3><p class="text-xs text-slate-400 mt-1">${exercise.muscle} • ${exercise.equipment} • ${exercise.intensity}</p></div>
+          </div>
+          <div id="set-badge" class="text-right mr-8"></div>
+        </div>
+      </div>
+      <div class="p-6 overflow-y-auto flex-1">
+        <div class="mb-6 p-4 bg-slate-900 rounded-lg border border-cyan-400/30">
+          <div class="flex items-center gap-2 mb-3"><i data-lucide="play" class="w-4 h-4 text-cyan-400"></i><p class="text-sm text-slate-300 font-semibold">YouTube Form Araması</p></div>
+          <a href="${youtubeSearchUrl(exerciseName)}" target="_blank" rel="noopener noreferrer" class="btn-primary w-full py-2.5 rounded-lg font-semibold text-sm flex items-center justify-center gap-2"><i data-lucide="youtube" class="w-4 h-4"></i>YouTube'da Aç</a>
+        </div>
+        <div class="mb-6 p-4 bg-slate-700/40 rounded-lg border border-slate-600">
+          <p class="text-xs text-slate-300 font-semibold mb-3 flex items-center gap-2"><i data-lucide="check-circle" class="w-4 h-4 text-emerald-400"></i>FORM İPUÇLARI</p>
+          <ul class="space-y-2 text-sm text-slate-300">${exercise.cues.map(c => `<li class="flex items-start gap-2"><span class="text-cyan-400 mt-0.5 font-bold">✓</span><span>${c}</span></li>`).join('')}</ul>
+        </div>
+        <div class="mb-6 p-4 bg-purple-500/10 rounded-lg border border-purple-500/30">
+          <p class="text-xs text-slate-300 font-semibold mb-3 flex items-center gap-2"><i data-lucide="info" class="w-4 h-4 text-purple-400"></i>SET FORMU${timed ? ' · süre bazlı hareket (volume hesaplanmaz)' : ''}</p>
+          <form id="set-form" class="space-y-3">
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="text-xs text-slate-400 block mb-2">${timed ? 'Ek ağırlık (kg, 0 olabilir)' : 'Ağırlık (kg)'}</label><input type="number" min="0" step="0.5" placeholder="${timed ? '0' : '30'}" required class="input-field w-full weight-input" /></div>
+              <div><label class="text-xs text-slate-400 block mb-2">${timed ? 'Süre (sn)' : 'Tekrar'}</label><input type="number" min="1" placeholder="${timed ? '45' : '8'}" required class="input-field w-full reps-input" /></div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="text-xs text-slate-400 block mb-2">RPE (1-10)</label><input type="number" min="1" max="10" step="0.5" placeholder="7" required class="input-field w-full rpe-input" /></div>
+              <div><label class="text-xs text-slate-400 block mb-2">Notlar</label><input type="text" placeholder="Form..." class="input-field w-full notes-input" /></div>
+            </div>
+            <button type="submit" class="btn-primary w-full py-2.5 rounded-lg font-semibold text-sm mt-4 flex items-center justify-center gap-2"><i data-lucide="save" class="w-4 h-4"></i>Set Kaydet</button>
+          </form>
+        </div>
+        <div class="mb-2 flex items-center justify-between"><p class="text-xs text-slate-300 font-semibold">BUGÜNKÜ SETLER</p><span class="text-xs text-slate-500">${today}</span></div>
+        <div id="sets-history" class="space-y-2"></div>
+      </div>
+    </div>`);
+
+  const historyEl = modal.querySelector('#sets-history');
+  const badgeEl = modal.querySelector('#set-badge');
+  function renderSets() {
+    const sets = getSets();
+    badgeEl.innerHTML = `<p class="text-2xl font-bold text-cyan-400">${sets.length}</p><p class="text-xs text-slate-400">bugünkü set</p>`;
+    historyEl.innerHTML = sets.length ? sets.map((s, i) => setRowHtml(s, `Set ${i + 1}`)).join('') : '<p class="text-sm text-slate-500 py-2">Bugün henüz set kaydedilmedi.</p>';
+    lucide.createIcons();
+  }
+  modalRefresh = renderSets;
+  renderSets();
+
+  const form = modal.querySelector('#set-form');
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const weight = parseFloat(form.querySelector('.weight-input').value);
+    const reps = parseInt(form.querySelector('.reps-input').value, 10);
+    const rpe = parseFloat(form.querySelector('.rpe-input').value);
+    const notes = form.querySelector('.notes-input').value.trim();
+    if (!Number.isFinite(weight) || weight < 0 || !Number.isFinite(reps) || reps < 1 || !Number.isFinite(rpe) || rpe < 1 || rpe > 10)
+      return showNotification('Lütfen geçerli değer gir.', 'error');
+    allWorkouts.push({
+      id: newId(), exercise_name: exerciseName, muscle_group: exercise.muscle, equipment: exercise.equipment,
+      date: today, day_type: dayType, weight_kg: weight, reps, rpe, notes, volume: calcVolume(exerciseName, weight, reps)
+    });
+    saveWorkouts();
+    renderSets();
+    form.reset();
+    showNotification('Set kaydedildi!');
+  });
+}
+
+function renderHistory() {
+  const grouped = {};
+  allWorkouts.forEach(w => { (grouped[w.date] = grouped[w.date] || []).push(w); });
+  const sorted = Object.entries(grouped).sort((a, b) => parseLocalDate(b[0]) - parseLocalDate(a[0]));
+  document.getElementById('content').innerHTML = `
+    <div class="max-w-2xl fade-in">
+      <h2 class="text-2xl font-bold text-white mb-6">Antrenman Geçmişi</h2>
+      <div class="space-y-4">${sorted.length === 0 ? '<p class="text-slate-400">Henüz antrenman kaydı yok. Aktif Antrenman ekranından ilk setini kaydet.</p>' : sorted.map(([date, sets]) => `
+        <div class="card rounded-xl p-6">
+          <p class="text-slate-400 text-sm font-semibold mb-3">${parseLocalDate(date).toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
+          <div class="space-y-2">${sets.map(s => `
+            <div class="bg-slate-800/50 rounded p-3 flex items-center justify-between gap-3">
+              <div class="min-w-0"><p class="text-white font-medium">${esc(s.exercise_name)}</p><p class="text-xs text-slate-400">${esc(fmtSet(s))} @ RPE ${esc(s.rpe)}${s.notes ? ' · ' + esc(s.notes) : ''}</p></div>
+              <div class="flex items-center gap-3 flex-shrink-0"><span class="text-cyan-400 text-sm whitespace-nowrap">${fmtVol(s)}</span>
+              <button class="del-set btn-danger px-2.5 py-1.5 rounded-lg text-xs" data-id="${esc(s.id)}" aria-label="Seti sil"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div>
+            </div>`).join('')}</div>
+        </div>`).join('')}</div>
+    </div>`;
+}
+
+function renderStats() {
+  const totalVolume = allWorkouts.reduce((s, w) => s + safeNumber(w.volume), 0);
+  const avgRPE = allWorkouts.length ? (allWorkouts.reduce((s, w) => s + safeNumber(w.rpe), 0) / allWorkouts.length).toFixed(1) : '0.0';
+  const groups = {};
+  allWorkouts.forEach(w => { if (safeNumber(w.volume) > 0) groups[w.muscle_group] = (groups[w.muscle_group] || 0) + safeNumber(w.volume); });
+  const maxVol = Math.max(1, ...Object.values(groups));
+  document.getElementById('content').innerHTML = `
+    <div class="max-w-4xl fade-in">
+      <h2 class="text-2xl font-bold text-white mb-6">Performans Analizi</h2>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+        <div class="card rounded-xl p-6"><p class="text-slate-400 text-sm mb-2">Toplam Volume</p><p class="text-3xl font-bold text-cyan-400">${Math.round(totalVolume)}</p></div>
+        <div class="card rounded-xl p-6"><p class="text-slate-400 text-sm mb-2">Toplam Set</p><p class="text-3xl font-bold text-emerald-400">${allWorkouts.length}</p></div>
+        <div class="card rounded-xl p-6"><p class="text-slate-400 text-sm mb-2">Ort. RPE</p><p class="text-3xl font-bold text-purple-400">${avgRPE}</p></div>
+      </div>
+      <div class="card rounded-xl p-6"><h3 class="text-white font-semibold mb-4">Kas Grubu Dağılımı</h3>
+        <div class="space-y-3">${Object.keys(groups).length ? Object.entries(groups).map(([m, v]) => `
+          <div><div class="flex justify-between mb-1"><span class="text-sm text-slate-300">${esc(m)}</span><span class="text-sm text-slate-400">${Math.round(v)}</span></div>
+          <div class="bg-slate-800 rounded-full h-2 overflow-hidden"><div class="bg-cyan-400 h-full" style="width:${(v / maxVol) * 100}%"></div></div></div>`).join('') : '<p class="text-slate-400">Analiz için önce set kaydet.</p>'}</div>
+      </div>
+    </div>`;
+}
+
+function renderExerciseLibrary() {
+  const muscles = [...new Set(Object.values(exerciseDb).map(e => e.muscle))].sort();
+  document.getElementById('content').innerHTML = `
+    <div class="max-w-4xl fade-in">
+      <h2 class="text-2xl font-bold text-white mb-2">Egzersiz Kütüphanesi</h2>
+      <p class="text-slate-400 text-sm mb-6">Tüm hareketler dumbbell, barbell, bench veya vücut ağırlığı ile uyumludur.</p>
+      <div class="space-y-6">${muscles.map(m => `<div class="card rounded-xl p-6"><h3 class="text-white font-semibold mb-3">${m}</h3>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">${Object.entries(exerciseDb).filter(([, e]) => e.muscle === m).map(([name, info]) =>
+          `<button data-lib-exercise="${esc(name)}" class="bg-slate-800/50 rounded p-3 text-left hover:bg-slate-700/50"><p class="text-white font-medium text-sm">${name}</p><p class="text-xs text-slate-400 mt-1">${info.equipment} • ${info.intensity}</p></button>`).join('')}</div></div>`).join('')}</div>
+    </div>`;
+  document.querySelectorAll('[data-lib-exercise]').forEach(b => b.addEventListener('click', () => showExerciseModal(b.dataset.libExercise, 'Serbest')));
+}
+
+function renderSchedule() {
+  const keys = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  const names = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
+  document.getElementById('content').innerHTML = `
+    <div class="max-w-4xl fade-in"><h2 class="text-2xl font-bold text-white mb-6">Haftalık Program</h2>
+      <div class="space-y-4">${names.map((day, i) => {
+        const p = workoutProgram[keys[i]];
+        return `<div class="card rounded-xl p-6"><h3 class="text-white font-semibold mb-3 flex items-center gap-2"><span class="w-8 h-8 rounded-full bg-cyan-400/20 flex items-center justify-center text-sm text-cyan-400">${i + 1}</span>${day} – ${p.name}</h3>
+          ${p.mainExercises.length ? `<div class="mb-3"><p class="text-slate-400 text-xs font-semibold mb-2">ANA EGZERSİZLER</p><div class="flex flex-wrap gap-2">${p.mainExercises.map(ex => `<span class="tag px-2 py-1 rounded text-xs">${ex}</span>`).join('')}</div></div>` : ''}
+          ${p.coreExercises.length ? `<div><p class="text-slate-400 text-xs font-semibold mb-2">CORE EGZERSİZLERİ</p><div class="flex flex-wrap gap-2">${p.coreExercises.map(ex => `<span class="tag px-2 py-1 rounded text-xs bg-purple-500/15 border-purple-500/30 text-purple-300">${ex}</span>`).join('')}</div></div>` : ''}</div>`;
+      }).join('')}</div></div>`;
+}
+
+function renderAICoach() {
+  // Tarihe göre sıralı kopya (aynı gün içinde kayıt sırası korunur)
+  const sorted = [...allWorkouts].sort((a, b) => a.date.localeCompare(b.date));
+  const totalVolume = sorted.reduce((s, w) => s + safeNumber(w.volume), 0);
+  const recent15 = sorted.slice(-15);
+  const avgRPE = recent15.length ? recent15.reduce((s, w) => s + safeNumber(w.rpe), 0) / recent15.length : 0;
+
+  let recommendation = 'Henüz veri yok. İlk antrenmanını kaydet; sonraki öneriler kayıtlarına göre kişiselleştirilecek.';
+  let nextAction = 'İlk hedef: her ana egzersizde kullandığın ağırlık, tekrar ve RPE değerlerini düzenli kaydet.';
+  let coachLevel = 'Başlangıç analizi';
+  if (sorted.length) {
+    if (avgRPE >= 9) {
+      recommendation = `Son ${recent15.length} sette ortalama RPE ${avgRPE.toFixed(1)}. Antrenmanların oldukça yoğun. Bir sonraki seansta yükü artırmak yerine toparlanma ve teknik kaliteyi korumaya öncelik ver.`;
+      nextAction = 'RPE 7-8.5 bandına dönene kadar yük artışını sınırlamayı düşün.'; coachLevel = 'Toparlanma odaklı';
+    } else if (avgRPE < 7) {
+      recommendation = `Son ${recent15.length} sette ortalama RPE ${avgRPE.toFixed(1)}. Kayıtların hedeflenen yoğunluğun altında. Form ve tekrar kaliten iyiyse küçük yük artışları için uygun bir alan var.`;
+      nextAction = 'Bir sonraki uygun egzersizde yaklaşık %2.5-5 yük artışı veya aynı yükte 1-2 tekrar artışı değerlendir.'; coachLevel = 'Progressive overload';
+    } else {
+      recommendation = `Son ${recent15.length} sette ortalama RPE ${avgRPE.toFixed(1)}. Yoğunluk dengeli. Aynı hareketlerde performans trendini izleyerek küçük ve sürdürülebilir ilerlemeler yap.`;
+      nextAction = 'Aynı ağırlıkta tekrarları artır veya tüm hedef tekrarlar tamamlandığında küçük bir yük artışı uygula.'; coachLevel = 'Dengeli ilerleme';
+    }
+  }
+
+  // Her egzersizin son kaydı
+  const lastPerExercise = {};
+  sorted.forEach(w => { lastPerExercise[w.exercise_name] = w; });
+  const lastSets = Object.values(lastPerExercise);
+  const avgLatestRPE = lastSets.length ? lastSets.reduce((s, w) => s + safeNumber(w.rpe), 0) / lastSets.length : 0;
+
+  // Trend: yalnızca iki eşit boyutlu pencere varsa karşılaştır
+  const recent10 = sorted.slice(-10), prev10 = sorted.slice(-20, -10);
+  let trendText = 'Trend için en az 20 set kaydı gerekiyor.';
+  if (prev10.length === 10 && recent10.length === 10) {
+    const rv = recent10.reduce((s, w) => s + safeNumber(w.volume), 0), pv = prev10.reduce((s, w) => s + safeNumber(w.volume), 0);
+    trendText = rv > pv ? 'Son 10 sette volume, önceki 10 sete göre daha yüksek.' : rv < pv ? 'Son 10 sette volume, önceki 10 sete göre daha düşük.' : 'Son iki 10\'luk set penceresinde volume aynı.';
+  }
+
+  // Önerilen volume: son antrenman gününün toplamına göre
+  const byDate = {};
+  sorted.forEach(w => { byDate[w.date] = (byDate[w.date] || 0) + safeNumber(w.volume); });
+  const dates = Object.keys(byDate).sort();
+  const lastSession = dates.length ? byDate[dates[dates.length - 1]] : 0;
+  const suggestedVolume = Math.round(lastSession * (avgRPE >= 9 ? 0.95 : avgRPE < 7 ? 1.05 : 1.02));
+
+  document.getElementById('content').innerHTML = `
+    <div class="max-w-3xl fade-in">
+      <div class="flex items-center justify-between mb-6 gap-3">
+        <div><h2 class="text-2xl font-bold text-white">AI Antrenman Koçu</h2><p class="text-slate-400 text-sm mt-1">Kayıtların üzerinden çalışan kişiselleştirilmiş analiz</p></div>
+        <span class="tag px-3 py-1.5 rounded-full text-xs whitespace-nowrap">${coachLevel}</span>
+      </div>
+      <div class="card rounded-xl p-6 md:p-8 mb-6 border-l-4 border-cyan-400"><div class="flex items-start gap-4">
+        <div class="w-12 h-12 rounded-full bg-cyan-400/20 flex items-center justify-center flex-shrink-0"><i data-lucide="brain" class="w-6 h-6 text-cyan-400"></i></div>
+        <div><h3 class="text-white font-semibold mb-2">Günlük Koç Mesajı</h3><p class="text-slate-300 leading-relaxed">${recommendation}</p><p class="text-cyan-300 text-sm mt-4">${nextAction}</p></div></div></div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+        <div class="card rounded-xl p-5"><p class="text-slate-400 text-sm mb-2">Toplam Volume</p><p class="text-2xl font-bold text-cyan-400">${Math.round(totalVolume)}</p></div>
+        <div class="card rounded-xl p-5"><p class="text-slate-400 text-sm mb-2">Ort. RPE (son 15 set)</p><p class="text-2xl font-bold text-emerald-400">${avgRPE.toFixed(1)}</p></div>
+        <div class="card rounded-xl p-5"><p class="text-slate-400 text-sm mb-2">Her Egzersizin Son Seti, Ort. RPE</p><p class="text-2xl font-bold text-purple-400">${avgLatestRPE.toFixed(1)}</p></div>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+        <div class="card rounded-xl p-6"><p class="text-slate-400 text-sm mb-2">Sonraki Seans İçin Önerilen Volume</p><p class="text-2xl font-bold text-cyan-400">${suggestedVolume}</p><p class="text-xs text-slate-400 mt-1">Son antrenman gününün toplam volume'una göre (${Math.round(lastSession)})</p></div>
+        <div class="card rounded-xl p-6"><p class="text-slate-400 text-sm mb-2">Önerilen RPE</p><p class="text-2xl font-bold text-emerald-400">7-8.5</p><p class="text-xs text-slate-400 mt-1">Hipertrofi/kuvvet dengesi için hedef aralık</p></div>
+      </div>
+      <div class="card rounded-xl p-6 mb-6"><h3 class="text-white font-semibold mb-3">Performans Trendi</h3><p class="text-slate-300 text-sm">${trendText}</p></div>
+      <div class="card rounded-xl p-6"><h3 class="text-white font-semibold mb-4">Programlama Önerileri</h3>
+        <ul class="space-y-3 text-slate-300 text-sm">
+          <li class="flex gap-3"><i data-lucide="check-circle" class="w-5 h-5 text-emerald-400 flex-shrink-0"></i><span>Compound hareketlerde önce teknik, sonra yük artışı.</span></li>
+          <li class="flex gap-3"><i data-lucide="check-circle" class="w-5 h-5 text-emerald-400 flex-shrink-0"></i><span>RPE 9-10'a sık çıkıyorsan volume veya yükü geçici olarak azalt.</span></li>
+          <li class="flex gap-3"><i data-lucide="check-circle" class="w-5 h-5 text-emerald-400 flex-shrink-0"></i><span>Aynı egzersizde tekrar hedefinin üst sınırına ulaştığında küçük yük artışı değerlendir.</span></li>
+          <li class="flex gap-3"><i data-lucide="check-circle" class="w-5 h-5 text-emerald-400 flex-shrink-0"></i><span>Core günlerini de düzenli kaydet; öneriler tüm kayıtlarına göre güncellensin.</span></li>
+        </ul></div>
+    </div>`;
+}
+
+/* ---------- JSON yedek: dışa / içe aktarma ---------- */
+function buildExport() {
+  return JSON.stringify({ app: 'ADEAK', version: 2, exported_at: new Date().toISOString(), workouts: allWorkouts }, null, 2);
+}
+function normalizeImported(raw) {
+  const list = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.workouts) ? raw.workouts : null);
+  if (!list) throw new Error('Geçerli bir ADEAK yedeği değil.');
+  const out = [];
+  list.forEach(w => {
+    if (!w || typeof w.exercise_name !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(w.date || '')) return;
+    const weight = safeNumber(w.weight_kg), reps = safeNumber(w.reps, 0), rpe = safeNumber(w.rpe);
+    if (reps < 1) return;
+    const info = exerciseDb[w.exercise_name];
+    out.push({
+      id: String(w.id || newId()), exercise_name: w.exercise_name,
+      muscle_group: w.muscle_group || info?.muscle || 'Other', equipment: w.equipment || info?.equipment || '',
+      date: w.date, day_type: w.day_type || 'Serbest', weight_kg: weight, reps, rpe,
+      notes: typeof w.notes === 'string' ? w.notes : '', volume: calcVolume(w.exercise_name, weight, reps)
+    });
+  });
+  return out;
+}
+function importWorkouts(text) {
+  let imported;
+  try { imported = normalizeImported(JSON.parse(text)); }
+  catch (e) { return showNotification(e.message.startsWith('Geçerli') ? e.message : 'JSON okunamadı.', 'error'); }
+  const ids = new Set(allWorkouts.map(w => w.id));
+  const fresh = imported.filter(w => !ids.has(w.id));
+  allWorkouts = allWorkouts.concat(fresh);
+  saveWorkouts();
+  showNotification(`${fresh.length} yeni set eklendi, ${imported.length - fresh.length} tekrar atlandı.`);
+  closeModal();
+}
+function downloadExport() {
+  try {
+    const blob = new Blob([buildExport()], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `adeak-yedek-${getLocalISODate()}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showNotification('Yedek indirildi.');
+  } catch (e) { showNotification('İndirme engellendi. Metni kopyalayabilirsin.', 'error'); }
+}
+function showBackupModal() {
+  const modal = openModal(`
+    <div class="bg-slate-800 rounded-2xl max-w-lg w-full mx-4 overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="p-6 border-b border-slate-700 flex items-center justify-between">
+        <div><h3 class="text-xl font-bold text-white">Yedekle / Aktar</h3><p class="text-xs text-slate-400 mt-1">${allWorkouts.length} set kayıtlı · veriler bu tarayıcıda saklanır</p></div>
+        <button data-close-modal class="bg-slate-900/80 hover:bg-slate-900 text-white p-2 rounded-lg" aria-label="Kapat"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="p-6 overflow-y-auto space-y-5">
+        <div>
+          <p class="text-xs text-slate-300 font-semibold mb-2">DIŞA AKTAR (JSON)</p>
+          <div class="grid grid-cols-2 gap-3">
+            <button id="bk-download" class="btn-primary py-2.5 rounded-lg font-semibold text-sm flex items-center justify-center gap-2"><i data-lucide="download" class="w-4 h-4"></i>JSON indir</button>
+            <button id="bk-copy" class="btn-secondary py-2.5 rounded-lg font-semibold text-sm flex items-center justify-center gap-2"><i data-lucide="copy" class="w-4 h-4"></i>Kopyala</button>
+          </div>
+        </div>
+        <div>
+          <p class="text-xs text-slate-300 font-semibold mb-2">İÇE AKTAR</p>
+          <p class="text-xs text-slate-400 mb-3">Mevcut kayıtların silinmez; aynı id'li setler tekrar eklenmez.</p>
+          <input id="bk-file" type="file" accept="application/json,.json" class="input-field w-full text-xs mb-3" />
+          <textarea id="bk-text" rows="5" placeholder="veya JSON'u buraya yapıştır..." class="input-field w-full font-mono text-xs"></textarea>
+          <button id="bk-import" class="btn-secondary w-full mt-3 py-2.5 rounded-lg font-semibold text-sm flex items-center justify-center gap-2"><i data-lucide="upload" class="w-4 h-4"></i>Yapıştırılan JSON'u içe aktar</button>
+        </div>
+      </div>
+    </div>`);
+  modal.querySelector('#bk-download').addEventListener('click', downloadExport);
+  modal.querySelector('#bk-copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(buildExport()); showNotification('JSON panoya kopyalandı.'); }
+    catch (e) { const ta = modal.querySelector('#bk-text'); ta.value = buildExport(); ta.select(); showNotification('Metni elle kopyala (Ctrl/Cmd+C).', 'error'); }
+  });
+  modal.querySelector('#bk-file').addEventListener('change', e => {
+    const f = e.target.files[0]; if (!f) return;
+    const r = new FileReader(); r.onload = () => importWorkouts(String(r.result)); r.onerror = () => showNotification('Dosya okunamadı.', 'error'); r.readAsText(f);
+  });
+  modal.querySelector('#bk-import').addEventListener('click', () => {
+    const t = modal.querySelector('#bk-text').value.trim();
+    if (!t) return showNotification('Önce JSON yapıştır.', 'error');
+    importWorkouts(t);
+  });
+}
+
+document.getElementById('backup-btn').addEventListener('click', showBackupModal);
+loadWorkouts();
+initSidebar();
+switchView('dashboard');
+</script>
+</body>
+</html>
